@@ -1,16 +1,16 @@
 const express = require("express") ; 
 const authMiddleware = require("./middleware")
 const jwt = require("jsonwebtoken")
-
+const {userModel, todoModel}  = require("./model")
 const app = express(); 
 app.use(express.json())
 
 
-app.post('/signup' , (req, res) => {
+app.post('/signup' ,async(req, res) => {
     const username = req.body.username ; 
     const passwd = req.body.passwd ; 
 
-    let userExists = users.find(u => u.username === username ); 
+    let userExists =  await userModel.findOne({username : username })
 
     if(userExists){
         return res.status(400).json({
@@ -18,48 +18,34 @@ app.post('/signup' , (req, res) => {
         })
     }
 
-    users.push({
-        username:username , 
-        passwd : passwd , 
-        userId : CURRENT_USER_ID
-
+    const newUser = await userModel.create({
+        username :username , 
+        passwd : passwd 
     })
     
     res.status(201).json({
         msg: "created successfully", 
-        userId : CURRENT_USER_ID , 
+        userId : newUser._id , 
     })
 
-    CURRENT_USER_ID++ ; 
 })
 
 
 
-
-
-
-
-let CURRENT_USER_ID = 1 ; 
-let CURRENT_TODO_ID =  1 ; 
-
-
-let users = []
-let todos = []
-
-
-
-app.post('/login' , ( req, res) => {
+app.post('/login' , async( req, res) => {
     const username = req.body.username ; 
     const passwd = req.body.passwd ; 
 
 
     if(!username || !passwd){
-        res.status(401).json({
-            msg: "username and password required"
+        return res.status(401).json({
+           msg: "username and password required"
         })
     }
 
-    const user = users.find(u => u.username === username); 
+    const user = await userModel.findOne({
+        username : username 
+    })
 
     if(!user){
         return  res.status(401).json({
@@ -68,21 +54,19 @@ app.post('/login' , ( req, res) => {
     }
 
     if(user.passwd != passwd){
-        res.status(401).json({
+        return res.status(401).json({
             msg: "wrong password entered"
         })
     }
 
     const token = jwt.sign({
-        userId : user.userId ,   
+        userId : user._id ,   
     },  "srivtx_super_secret")
 
     res.status(200).json({
         msg: "login successful", 
         token
     })
-
-
 })
 
 
@@ -91,40 +75,48 @@ app.get('/' , (req , res) => {
  }) 
 
 
-app.post('/todo'  , authMiddleware , (req, res) => {
+app.post('/todo'  , authMiddleware , async(req, res) => {
     const userId = req.userId ; 
     const title = req.body.title ; 
     const description = req.body.description ;
 
-    todos.push({
-        userId , 
-        title , 
-        description , 
-        id : CURRENT_TODO_ID++  , 
+    const newTodo =  await todoModel.create({
+        userId : userId , 
+        title : title , 
+        description : description 
+    })
+    
+    res.json({
+        msg : "todo made ", 
+        todo : newTodo
     })
 
-    res.json({
-        msg : "todo made"
-    })
     
 })
 
 
-app.get('/todos', authMiddleware ,  ( req , res) => {
-    const userId = parseInt(req.userId); 
-    const userTodos = todos.filter(t => t.userId === userId); 
+app.get('/todos', authMiddleware ,  async( req , res) => {
+    const userId =  req.userId ; 
+    const userTodos  = await todoModel.find({
+        userId : userId
+    })
+
     res.json({
         todos : userTodos  
     })
 })
 
-app.delete('/todo/:todoId' , authMiddleware , ( req, res) => {
+app.delete('/todo/:todoId' , authMiddleware , async( req, res) => {
     const userId = req.userId ; 
-    const id = parseInt(req.params.todoId); 
+    const id =  req.params.todoId ; 
 
-    let doesUserOwnTodo = todos.find(t => t.userId === userId && t.id === id); 
+
+    let doesUserOwnTodo = await todoModel.findOneAndDelete({
+        userId : userId , 
+        _id : id 
+    })
+
     if (doesUserOwnTodo){
-        todos = todos.filter (t => t.id != id); 
         res.json({
             msg : "todo deleted"
         })
